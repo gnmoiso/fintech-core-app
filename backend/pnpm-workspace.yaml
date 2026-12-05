@@ -1,0 +1,7 @@
+allowBuilds:
+  # Prisma descarga el motor de migraciones (schema-engine) en el postinstall:
+  # debe estar permitido para que `prisma migrate deploy` funcione dentro del contenedor sin internet.
+  '@prisma/engines': true
+  prisma: true
+  bcrypt: false
+  esbuild: false
