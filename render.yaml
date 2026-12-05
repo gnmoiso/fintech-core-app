@@ -1,0 +1,34 @@
+# Blueprint de Render para el backend (Docker).
+# El frontend se despliega en Vercel (carpeta frontend/).
+# Tras el primer deploy:
+#   1. Crea el servicio desde este Blueprint o "New Web Service" apuntando al repo.
+#   2. Completa DATABASE_URL (Neon, pooled), DIRECT_URL (Neon, directa) y JWT_SECRET.
+#   3. Cuando el frontend esté en Vercel, pon CORS_ORIGIN=https://<tu-app>.vercel.app y redeploy.
+
+services:
+  - type: web
+    name: fintech-core-app
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: JWT_EXPIRES_IN
+        value: "8h"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false

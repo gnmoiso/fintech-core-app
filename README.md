@@ -70,21 +70,20 @@ pnpm install && pnpm dev       # http://localhost:5173
 | POST | `/api/transactions/withdraw` | Bearer | `{accountId, amount}` |
 | POST | `/api/transactions/transfer` | Bearer | `{sourceAccountId, destinationAccountNumber \| destinationAccountId, amount}` |
 
-## Despliegue en la nube (opción gratuita)
+## Despliegue en la nube (Neon + Render + Vercel)
 
-Opción recomendada: **Neon** (PostgreSQL) + **Render** (backend con Docker) + **Vercel** o **Render Static/Docker** (frontend).
+Opción usada para la entrega: **Neon** (PostgreSQL 17) + **Render** (backend con Docker, plan free) + **Vercel** (frontend). El archivo `render.yaml` es el Blueprint del backend.
 
-1. **Base de datos (Neon):** crea un proyecto y copia el *connection string*; agrégale `?sslmode=require` si no lo trae. Esa es tu `DATABASE_URL`.
-2. **Backend (Render → New Web Service → repo de GitHub):**
-   - Runtime: *Docker*, **Root Directory** `backend` (usa `backend/Dockerfile`).
-   - Variables: `DATABASE_URL`, `JWT_SECRET` (`openssl rand -hex 32`), `CORS_ORIGIN` (URL del frontend, se puede completar después), `NODE_ENV=production`.
-   - **Health Check Path:** `/health`.
+1. **Base de datos (Neon):** proyecto `fintech-core-app` en `aws-us-east-1`.
+   - `DATABASE_URL`: cadena **agrupada** (el host lleva `-pooler`). La usa la API en runtime (`@prisma/adapter-pg` + `node-pg`).
+   - `DIRECT_URL`: cadena **directa** (sin `-pooler`). La usa `prisma migrate deploy` (el entrypoint del contenedor y `prisma.config.ts` la prefieren si existe).
+   - Ambas deben incluir `sslmode=require`.
+2. **Backend (Render):** Web Service Docker, **Root Directory** `backend`, health check `/health`.
+   - Variables: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `CORS_ORIGIN` (URL de Vercel), `NODE_ENV=production`, `PORT=3000`.
    - Las migraciones se aplican solas en cada arranque (`prisma migrate deploy`).
-3. **Frontend:**
-   - *Vercel:* Root Directory `frontend`, framework Vite, variable `VITE_API_URL=https://<tu-backend>.onrender.com`. (`vercel.json` ya trae el fallback para React Router.)
-   - *o Render (Docker):* Root Directory `frontend`, variable/arg `VITE_API_URL=https://<tu-backend>.onrender.com`.
-4. Vuelve al backend y pon `CORS_ORIGIN=https://<tu-frontend>`.
-5. Entregables: link de GitHub, URL del frontend, `https://<tu-backend>/health`, y el video.
+3. **Frontend (Vercel):** Root Directory `frontend`, framework Vite, variable de *build* `VITE_API_URL=https://<tu-backend>.onrender.com`. `frontend/vercel.json` ya hace el fallback de React Router.
+4. Tras el primer deploy del frontend, actualiza `CORS_ORIGIN` en Render y vuelve a desplegar.
+5. Entregables: link de GitHub, URL del frontend, `https://<tu-backend>.onrender.com/health`, y el video de 5 minutos.
 
 Nota: en el plan gratuito de Render el backend se "duerme" tras inactividad; abre `/health` un minuto antes de grabar el video.
 
