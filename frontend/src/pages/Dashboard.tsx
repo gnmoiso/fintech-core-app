@@ -78,6 +78,20 @@ export default function Dashboard() {
     );
   };
 
+  const toggleAccountStatus = () => {
+    if (!selected) return;
+    if (selected.status === "FROZEN") {
+      run(() => api.unfreeze(selected.id), "Cuenta habilitada.");
+    } else {
+      run(() => api.freeze(selected.id), "Cuenta deshabilitada.");
+    }
+  };
+
+  const statusLabel = (status: Account["status"]) =>
+    status === "ACTIVE" ? "Habilitada" : "Deshabilitada";
+
+  const frozen = selected?.status === "FROZEN";
+
   return (
     <div className="dashboard">
       <header>
@@ -102,40 +116,66 @@ export default function Dashboard() {
             >
               <strong>{a.accountNumber}</strong>
               <span className="balance">{money(a.balance)}</span>
-              <small>{a.status === "ACTIVE" ? "Activa" : "Congelada"}</small>
+              <span className={`badge ${a.status === "ACTIVE" ? "badge-ok" : "badge-off"}`}>
+                {statusLabel(a.status)}
+              </span>
             </button>
           ))}
         </div>
         <form className="inline" onSubmit={createAccount}>
-          <label>Saldo inicial
-            <input type="number" min="0" step="0.01" value={initial} onChange={(e) => setInitial(e.target.value)} />
-          </label>
+          {accounts.length === 0 && (
+            <label>Saldo inicial
+              <input type="number" min="0" step="0.01" value={initial} onChange={(e) => setInitial(e.target.value)} />
+            </label>
+          )}
           <button>Crear cuenta</button>
         </form>
       </section>
 
       {selected && (
         <>
+          <section className="card account-status">
+            <div>
+              <h2>Cuenta {selected.accountNumber}</h2>
+              <span className={`badge ${selected.status === "ACTIVE" ? "badge-ok" : "badge-off"}`}>
+                {statusLabel(selected.status)}
+              </span>
+            </div>
+            <button
+              type="button"
+              className={selected.status === "ACTIVE" ? "danger" : undefined}
+              onClick={toggleAccountStatus}
+            >
+              {selected.status === "FROZEN" ? "Habilitar cuenta" : "Deshabilitar cuenta"}
+            </button>
+          </section>
+
+          {frozen && (
+            <p className="muted notice" role="status">
+              Esta cuenta está deshabilitada. Habilítala para depositar, retirar o transferir.
+            </p>
+          )}
+
           <section className="grid">
             <form className="card" onSubmit={deposit}>
               <h3>Depositar</h3>
               <input type="number" min="0.01" step="0.01" placeholder="Monto" value={depositAmount}
-                onChange={(e) => setDepositAmount(e.target.value)} required />
-              <button>Depositar</button>
+                onChange={(e) => setDepositAmount(e.target.value)} required disabled={frozen} />
+              <button disabled={frozen}>Depositar</button>
             </form>
             <form className="card" onSubmit={withdraw}>
               <h3>Retirar</h3>
               <input type="number" min="0.01" step="0.01" placeholder="Monto" value={withdrawAmount}
-                onChange={(e) => setWithdrawAmount(e.target.value)} required />
-              <button>Retirar</button>
+                onChange={(e) => setWithdrawAmount(e.target.value)} required disabled={frozen} />
+              <button disabled={frozen}>Retirar</button>
             </form>
             <form className="card" onSubmit={transfer}>
               <h3>Transferir</h3>
               <input placeholder="Número de cuenta destino (ACC-...)" value={transferTo}
-                onChange={(e) => setTransferTo(e.target.value)} required />
+                onChange={(e) => setTransferTo(e.target.value)} required disabled={frozen} />
               <input type="number" min="0.01" step="0.01" placeholder="Monto" value={transferAmount}
-                onChange={(e) => setTransferAmount(e.target.value)} required />
-              <button>Transferir</button>
+                onChange={(e) => setTransferAmount(e.target.value)} required disabled={frozen} />
+              <button disabled={frozen}>Transferir</button>
             </form>
           </section>
 

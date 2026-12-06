@@ -57,4 +57,8 @@ export const api = {
     request("/api/transactions/withdraw", { method: "POST", body: { accountId, amount } }),
   transfer: (sourceAccountId: string, destinationAccountNumber: string, amount: number) =>
     request("/api/transactions/transfer", { method: "POST", body: { sourceAccountId, destinationAccountNumber, amount } }),
+  freeze: (accountId: string) =>
+    request<Account>(`/api/accounts/${accountId}/freeze`, { method: "POST" }),
+  unfreeze: (accountId: string) =>
+    request<Account>(`/api/accounts/${accountId}/unfreeze`, { method: "POST" }),
 };

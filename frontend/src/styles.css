@@ -7,8 +7,16 @@ h1, h2, h3 { margin: 0 0 .75rem; }
 label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; }
 input { padding: .6rem .75rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: inherit; font-size: 1rem; }
 button { padding: .6rem 1rem; border: 0; border-radius: 8px; background: #22c55e; color: #052e16; font-weight: 600; cursor: pointer; font-size: 1rem; }
-button:disabled { opacity: .6; cursor: wait; }
+button:disabled { opacity: .6; cursor: not-allowed; }
 button.secondary { background: #334155; color: #e2e8f0; margin-left: .75rem; }
+button.danger { background: #dc2626; color: #fef2f2; }
+input:disabled { opacity: .6; cursor: not-allowed; }
+.badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; letter-spacing: .01em; }
+.badge-ok { background: #14532d; color: #bbf7d0; }
+.badge-off { background: #7f1d1d; color: #fecaca; }
+.account-status { flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.account-status h2 { margin: 0 .75rem 0 0; display: inline; }
+.notice { margin: 0 0 1rem; }
 a { color: #38bdf8; }
 .muted { color: #94a3b8; font-size: .9rem; margin: 0; }
 .error { background: #7f1d1d; color: #fecaca; padding: .6rem .8rem; border-radius: 8px; margin: 0; }
