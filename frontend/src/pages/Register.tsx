@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import AuthShell from "../components/AuthShell";
 
 export default function Register() {
   const { login } = useAuth();
@@ -28,11 +29,13 @@ export default function Register() {
   };
 
   return (
-    <main className="auth-page">
-      <form className="card" onSubmit={onSubmit}>
-        <h1>Fintech Core</h1>
-        <h2>Crear cuenta de usuario</h2>
-        {error && <p className="error" role="alert">{error}</p>}
+    <AuthShell
+      title="Crear cuenta de usuario"
+      subtitle="Regístrate para abrir tus cuentas y empezar a operar."
+      footer={<p className="muted">¿Ya tienes cuenta? <Link to="/login">Inicia sesión</Link></p>}
+    >
+      <form className="auth-form" onSubmit={onSubmit}>
+        {error && <p className="alert error" role="alert">{error}</p>}
         <label>Nombre completo
           <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} autoComplete="name" />
         </label>
@@ -42,9 +45,8 @@ export default function Register() {
         <label>Contraseña (mín. 6 caracteres)
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} autoComplete="new-password" />
         </label>
-        <button disabled={loading}>{loading ? "Creando..." : "Registrarme"}</button>
-        <p className="muted">¿Ya tienes cuenta? <Link to="/login">Inicia sesión</Link></p>
+        <button className="btn-primary" disabled={loading}>{loading ? "Creando..." : "Registrarme"}</button>
       </form>
-    </main>
+    </AuthShell>
   );
 }

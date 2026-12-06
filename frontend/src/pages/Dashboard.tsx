@@ -1,9 +1,31 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, type Account, type Tx } from "../api";
 import { useAuth } from "../auth";
+import Logo from "../components/Logo";
 
 const money = (v: string | number) =>
-  Number(v).toLocaleString("es-CO", { style: "currency", currency: "USD" });
+  Number(v).toLocaleString("es-CO", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+
+const maskAccount = (num: string) => {
+  const digits = num.replace(/^ACC-/, "");
+  if (digits.length <= 4) return num;
+  return `ACC-••••${digits.slice(-4)}`;
+};
+
+const greeting = (name: string) => {
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
+  const first = name.trim().split(/\s+/)[0] || name;
+  return `${hello}, ${first}`;
+};
+
+const statusLabel = (status: Account["status"]) =>
+  status === "ACTIVE" ? "Habilitada" : "Deshabilitada";
+
+const txTypeLabel = (type: Tx["type"]) =>
+  type === "DEPOSIT" ? "Depósito" : type === "WITHDRAWAL" ? "Retiro" : "Transferencia";
+
+type Tab = "deposit" | "withdraw" | "transfer";
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
@@ -11,6 +33,11 @@ export default function Dashboard() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [txs, setTxs] = useState<Tx[]>([]);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
+  const [loadingAccounts, setLoadingAccounts] = useState(true);
+  const [loadingTxs, setLoadingTxs] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<Tab>("deposit");
+  const [copied, setCopied] = useState(false);
 
   const [initial, setInitial] = useState("0");
   const [depositAmount, setDepositAmount] = useState("");
@@ -19,6 +46,11 @@ export default function Dashboard() {
   const [transferTo, setTransferTo] = useState("");
 
   const selected = accounts.find((a) => a.id === selectedId);
+  const frozen = selected?.status === "FROZEN";
+  const total = useMemo(
+    () => accounts.reduce((sum, a) => sum + Number(a.balance), 0),
+    [accounts]
+  );
 
   const loadAccounts = useCallback(async () => {
     const list = await api.accounts();
@@ -27,11 +59,23 @@ export default function Dashboard() {
   }, []);
 
   const loadTxs = useCallback(async (id: string) => {
-    setTxs(id ? await api.transactions(id) : []);
+    if (!id) {
+      setTxs([]);
+      return;
+    }
+    setLoadingTxs(true);
+    try {
+      setTxs(await api.transactions(id));
+    } finally {
+      setLoadingTxs(false);
+    }
   }, []);
 
   useEffect(() => {
-    loadAccounts().catch((e) => setMessage({ type: "error", text: e.message }));
+    setLoadingAccounts(true);
+    loadAccounts()
+      .catch((e) => setMessage({ type: "error", text: e.message }))
+      .finally(() => setLoadingAccounts(false));
   }, [loadAccounts]);
 
   useEffect(() => {
@@ -40,6 +84,7 @@ export default function Dashboard() {
 
   const run = async (action: () => Promise<unknown>, okText: string, reset?: () => void) => {
     setMessage(null);
+    setBusy(true);
     try {
       await action();
       reset?.();
@@ -48,6 +93,8 @@ export default function Dashboard() {
       await loadTxs(selectedId);
     } catch (e) {
       setMessage({ type: "error", text: (e as Error).message });
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -87,122 +134,247 @@ export default function Dashboard() {
     }
   };
 
-  const statusLabel = (status: Account["status"]) =>
-    status === "ACTIVE" ? "Habilitada" : "Deshabilitada";
-
-  const frozen = selected?.status === "FROZEN";
+  const copyNumber = async () => {
+    if (!selected) return;
+    try {
+      await navigator.clipboard.writeText(selected.accountNumber);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setMessage({ type: "error", text: "No se pudo copiar el número de cuenta." });
+    }
+  };
 
   return (
-    <div className="dashboard">
-      <header>
-        <h1>Fintech Core</h1>
-        <div>
-          <span className="muted">{user?.name} ({user?.email})</span>
-          <button className="secondary" onClick={logout}>Cerrar sesión</button>
+    <div className="app-shell">
+      <header className="topbar">
+        <Logo variant="light" compact />
+        <div className="topbar-user">
+          <div className="user-meta">
+            <strong>{user?.name}</strong>
+            <span>{user?.email}</span>
+          </div>
+          <button className="btn-ghost" onClick={logout}>Cerrar sesión</button>
         </div>
       </header>
 
-      {message && <p className={message.type === "ok" ? "success" : "error"} role="status">{message.text}</p>}
-
-      <section className="card">
-        <h2>Mis cuentas</h2>
-        {accounts.length === 0 && <p className="muted">Aún no tienes cuentas. Crea la primera abajo.</p>}
-        <div className="accounts">
-          {accounts.map((a) => (
-            <button
-              key={a.id}
-              className={`account ${a.id === selectedId ? "active" : ""}`}
-              onClick={() => setSelectedId(a.id)}
-            >
-              <strong>{a.accountNumber}</strong>
-              <span className="balance">{money(a.balance)}</span>
-              <span className={`badge ${a.status === "ACTIVE" ? "badge-ok" : "badge-off"}`}>
-                {statusLabel(a.status)}
-              </span>
-            </button>
-          ))}
+      <main className="dashboard">
+        <div className="dashboard-head">
+          <div>
+            <h1>{user ? greeting(user.name) : "Mis cuentas"}</h1>
+            <p className="muted">Resumen de tus productos y movimientos.</p>
+          </div>
+          <article className="summary-card">
+            <span className="summary-label">Saldo total</span>
+            <strong className="summary-amount">{money(total)}</strong>
+            <span className="muted">{accounts.length === 1 ? "1 cuenta" : `${accounts.length} cuentas`}</span>
+          </article>
         </div>
-        <form className="inline" onSubmit={createAccount}>
-          {accounts.length === 0 && (
-            <label>Saldo inicial
-              <input type="number" min="0" step="0.01" value={initial} onChange={(e) => setInitial(e.target.value)} />
-            </label>
-          )}
-          <button>Crear cuenta</button>
-        </form>
-      </section>
 
-      {selected && (
-        <>
-          <section className="card account-status">
-            <div>
-              <h2>Cuenta {selected.accountNumber}</h2>
-              <span className={`badge ${selected.status === "ACTIVE" ? "badge-ok" : "badge-off"}`}>
-                {statusLabel(selected.status)}
-              </span>
+        {message && (
+          <p className={`alert ${message.type === "ok" ? "success" : "error"}`} role="status">
+            {message.text}
+            <button type="button" className="alert-close" onClick={() => setMessage(null)} aria-label="Cerrar">×</button>
+          </p>
+        )}
+
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Mis cuentas</h2>
+          </div>
+
+          {loadingAccounts ? (
+            <div className="skeleton-row" aria-busy="true">
+              <div className="skeleton card-skel" />
+              <div className="skeleton card-skel" />
             </div>
-            <button
-              type="button"
-              className={selected.status === "ACTIVE" ? "danger" : undefined}
-              onClick={toggleAccountStatus}
-            >
-              {selected.status === "FROZEN" ? "Habilitar cuenta" : "Deshabilitar cuenta"}
-            </button>
-          </section>
-
-          {frozen && (
-            <p className="muted notice" role="status">
-              Esta cuenta está deshabilitada. Habilítala para depositar, retirar o transferir.
-            </p>
+          ) : accounts.length === 0 ? (
+            <div className="empty-state">
+              <p>Aún no tienes cuentas. Crea la primera para comenzar a operar.</p>
+            </div>
+          ) : (
+            <div className="accounts">
+              {accounts.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className={`account-card ${a.id === selectedId ? "active" : ""} ${a.status === "FROZEN" ? "frozen" : ""}`}
+                  onClick={() => setSelectedId(a.id)}
+                >
+                  <div className="account-card-top">
+                    <span className="account-kind">Cuenta de ahorros</span>
+                    <span className={`badge ${a.status === "ACTIVE" ? "badge-ok" : "badge-off"}`}>
+                      {statusLabel(a.status)}
+                    </span>
+                  </div>
+                  <span className="account-mask">{maskAccount(a.accountNumber)}</span>
+                  <span className="account-label">Saldo disponible</span>
+                  <span className="balance">{money(a.balance)}</span>
+                </button>
+              ))}
+            </div>
           )}
 
-          <section className="grid">
-            <form className="card" onSubmit={deposit}>
-              <h3>Depositar</h3>
-              <input type="number" min="0.01" step="0.01" placeholder="Monto" value={depositAmount}
-                onChange={(e) => setDepositAmount(e.target.value)} required disabled={frozen} />
-              <button disabled={frozen}>Depositar</button>
-            </form>
-            <form className="card" onSubmit={withdraw}>
-              <h3>Retirar</h3>
-              <input type="number" min="0.01" step="0.01" placeholder="Monto" value={withdrawAmount}
-                onChange={(e) => setWithdrawAmount(e.target.value)} required disabled={frozen} />
-              <button disabled={frozen}>Retirar</button>
-            </form>
-            <form className="card" onSubmit={transfer}>
-              <h3>Transferir</h3>
-              <input placeholder="Número de cuenta destino (ACC-...)" value={transferTo}
-                onChange={(e) => setTransferTo(e.target.value)} required disabled={frozen} />
-              <input type="number" min="0.01" step="0.01" placeholder="Monto" value={transferAmount}
-                onChange={(e) => setTransferAmount(e.target.value)} required disabled={frozen} />
-              <button disabled={frozen}>Transferir</button>
-            </form>
-          </section>
-
-          <section className="card">
-            <h2>Movimientos de {selected.accountNumber}</h2>
-            {txs.length === 0 ? <p className="muted">Sin movimientos todavía.</p> : (
-              <table>
-                <thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>Estado</th><th>Detalle</th></tr></thead>
-                <tbody>
-                  {txs.map((t) => {
-                    const incoming = t.destinationAccountId === selected.id;
-                    return (
-                      <tr key={t.id}>
-                        <td>{new Date(t.createdAt).toLocaleString()}</td>
-                        <td>{t.type === "DEPOSIT" ? "Depósito" : t.type === "WITHDRAWAL" ? "Retiro" : "Transferencia"}</td>
-                        <td className={incoming ? "pos" : "neg"}>{incoming ? "+" : "-"}{money(t.amount)}</td>
-                        <td>{t.status === "COMPLETED" ? "Completada" : t.status}</td>
-                        <td>{t.description}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          <form className="inline create-account" onSubmit={createAccount}>
+            {accounts.length === 0 && (
+              <label>Saldo inicial
+                <input type="number" min="0" step="0.01" value={initial} onChange={(e) => setInitial(e.target.value)} />
+              </label>
             )}
-          </section>
-        </>
-      )}
+            <button className={accounts.length === 0 ? "btn-primary" : "btn-secondary"} disabled={busy}>
+              {accounts.length === 0 ? "Crear cuenta" : "Nueva cuenta"}
+            </button>
+          </form>
+        </section>
+
+        {selected && (
+          <>
+            <section className="panel account-detail">
+              <div className="account-detail-main">
+                <div>
+                  <h2>Cuenta seleccionada</h2>
+                  <p className="account-full">
+                    <span className="account-mask-lg">{maskAccount(selected.accountNumber)}</span>
+                    <span className="account-complete">N.º {selected.accountNumber}</span>
+                    <button type="button" className="btn-link" onClick={copyNumber}>
+                      {copied ? "Número copiado" : "Copiar número"}
+                    </button>
+                  </p>
+                  <p className="detail-balance">{money(selected.balance)}</p>
+                </div>
+                <div className="account-detail-actions">
+                  <span className={`badge ${selected.status === "ACTIVE" ? "badge-ok" : "badge-off"}`}>
+                    {statusLabel(selected.status)}
+                  </span>
+                  <button
+                    type="button"
+                    className={selected.status === "ACTIVE" ? "btn-danger" : "btn-primary"}
+                    onClick={toggleAccountStatus}
+                    disabled={busy}
+                  >
+                    {selected.status === "FROZEN" ? "Habilitar cuenta" : "Deshabilitar cuenta"}
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {frozen && (
+              <p className="alert warning" role="status">
+                Esta cuenta está deshabilitada. Habilítala para depositar, retirar o transferir.
+              </p>
+            )}
+
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Operaciones</h2>
+              </div>
+              <div className="tabs" role="tablist" aria-label="Operaciones">
+                <button type="button" role="tab" aria-selected={tab === "deposit"} className={tab === "deposit" ? "active" : ""} onClick={() => setTab("deposit")}>Depositar</button>
+                <button type="button" role="tab" aria-selected={tab === "withdraw"} className={tab === "withdraw" ? "active" : ""} onClick={() => setTab("withdraw")}>Retirar</button>
+                <button type="button" role="tab" aria-selected={tab === "transfer"} className={tab === "transfer" ? "active" : ""} onClick={() => setTab("transfer")}>Transferir</button>
+              </div>
+
+              {tab === "deposit" && (
+                <form className="op-form" onSubmit={deposit}>
+                  <label>Monto a depositar
+                    <input type="number" min="0.01" step="0.01" placeholder="0,00" value={depositAmount}
+                      onChange={(e) => setDepositAmount(e.target.value)} required disabled={frozen || busy} />
+                  </label>
+                  <button className="btn-primary" disabled={frozen || busy}>{busy ? "Procesando..." : "Depositar"}</button>
+                </form>
+              )}
+              {tab === "withdraw" && (
+                <form className="op-form" onSubmit={withdraw}>
+                  <label>Monto a retirar
+                    <input type="number" min="0.01" step="0.01" placeholder="0,00" value={withdrawAmount}
+                      onChange={(e) => setWithdrawAmount(e.target.value)} required disabled={frozen || busy} />
+                  </label>
+                  <button className="btn-primary" disabled={frozen || busy}>{busy ? "Procesando..." : "Retirar"}</button>
+                </form>
+              )}
+              {tab === "transfer" && (
+                <form className="op-form" onSubmit={transfer}>
+                  <label>Número de cuenta destino
+                    <input placeholder="ACC-…" value={transferTo}
+                      onChange={(e) => setTransferTo(e.target.value)} required disabled={frozen || busy} />
+                  </label>
+                  <label>Monto a transferir
+                    <input type="number" min="0.01" step="0.01" placeholder="0,00" value={transferAmount}
+                      onChange={(e) => setTransferAmount(e.target.value)} required disabled={frozen || busy} />
+                  </label>
+                  <button className="btn-primary" disabled={frozen || busy}>{busy ? "Procesando..." : "Transferir"}</button>
+                </form>
+              )}
+            </section>
+
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Movimientos</h2>
+                <span className="muted">Extracto de {maskAccount(selected.accountNumber)}</span>
+              </div>
+              {loadingTxs ? (
+                <p className="muted">Cargando movimientos...</p>
+              ) : txs.length === 0 ? (
+                <div className="empty-state">
+                  <p>Sin movimientos todavía.</p>
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="statement">
+                    <thead>
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Tipo</th>
+                        <th>Monto</th>
+                        <th>Estado</th>
+                        <th>Detalle</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {txs.map((t) => {
+                        const incoming = t.destinationAccountId === selected.id;
+                        return (
+                          <tr key={t.id}>
+                            <td>{new Date(t.createdAt).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}</td>
+                            <td>
+                              <span className={`tx-type ${t.type.toLowerCase()}`}>
+                                <TxIcon type={t.type} incoming={incoming} />
+                                {txTypeLabel(t.type)}
+                              </span>
+                            </td>
+                            <td className={incoming ? "pos" : "neg"}>{incoming ? "+" : "−"}{money(t.amount)}</td>
+                            <td>
+                              <span className={`chip ${t.status === "COMPLETED" ? "chip-ok" : "chip-muted"}`}>
+                                {t.status === "COMPLETED" ? "Completada" : t.status}
+                              </span>
+                            </td>
+                            <td className="detail">{t.description}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
     </div>
+  );
+}
+
+function TxIcon({ type, incoming }: { type: Tx["type"]; incoming: boolean }) {
+  if (type === "DEPOSIT" || (type === "TRANSFER" && incoming)) {
+    return (
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M8 3v10M4 11l4 3 4-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path d="M8 13V3M4 5l4-3 4 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
