@@ -38,6 +38,8 @@ export default function Dashboard() {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("deposit");
   const [copied, setCopied] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [createError, setCreateError] = useState("");
 
   const [initial, setInitial] = useState("0");
   const [depositAmount, setDepositAmount] = useState("");
@@ -98,12 +100,35 @@ export default function Dashboard() {
     }
   };
 
+  const openCreate = () => {
+    setInitial("0");
+    setCreateError("");
+    setShowCreate(true);
+  };
+
+  const closeCreate = () => {
+    if (busy) return;
+    setShowCreate(false);
+    setInitial("0");
+    setCreateError("");
+  };
+
   const createAccount = (e: FormEvent) => {
     e.preventDefault();
+    const amount = Number(initial === "" ? 0 : initial);
+    if (!Number.isFinite(amount) || amount < 0) {
+      setCreateError("El saldo inicial no puede ser negativo.");
+      return;
+    }
+    setCreateError("");
     run(async () => {
-      const acc = await api.createAccount(Number(initial || 0));
+      const acc = await api.createAccount(amount);
       setSelectedId(acc.id);
-    }, "Cuenta creada.", () => setInitial("0"));
+    }, "Cuenta creada.", () => {
+      setInitial("0");
+      setShowCreate(false);
+      setCreateError("");
+    });
   };
 
   const deposit = (e: FormEvent) => {
@@ -144,6 +169,15 @@ export default function Dashboard() {
       setMessage({ type: "error", text: "No se pudo copiar el número de cuenta." });
     }
   };
+
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeCreate();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showCreate, busy]);
 
   return (
     <div className="app-shell">
@@ -215,16 +249,16 @@ export default function Dashboard() {
             </div>
           )}
 
-          <form className="inline create-account" onSubmit={createAccount}>
-            {accounts.length === 0 && (
-              <label>Saldo inicial
-                <input type="number" min="0" step="0.01" value={initial} onChange={(e) => setInitial(e.target.value)} />
-              </label>
-            )}
-            <button className={accounts.length === 0 ? "btn-primary" : "btn-secondary"} disabled={busy}>
+          <div className="create-account">
+            <button
+              type="button"
+              className={accounts.length === 0 ? "btn-primary" : "btn-secondary"}
+              onClick={openCreate}
+              disabled={busy && !showCreate}
+            >
               {accounts.length === 0 ? "Crear cuenta" : "Nueva cuenta"}
             </button>
-          </form>
+          </div>
         </section>
 
         {selected && (
@@ -360,6 +394,39 @@ export default function Dashboard() {
           </>
         )}
       </main>
+
+      {showCreate && (
+        <div className="modal-backdrop" onClick={closeCreate} role="presentation">
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-account-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="create-account-title">Nueva cuenta</h2>
+            <p className="muted lead">Indica el saldo inicial con el que quieres abrir la cuenta. Puede ser 0.</p>
+            {createError && <p className="alert error" role="alert">{createError}</p>}
+            <form className="modal-form" onSubmit={createAccount}>
+              <label>Saldo inicial
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  max="1000000000"
+                  value={initial}
+                  onChange={(e) => { setInitial(e.target.value); setCreateError(""); }}
+                  autoFocus
+                />
+              </label>
+              <div className="modal-actions">
+                <button type="button" className="btn-secondary" onClick={closeCreate} disabled={busy}>Cancelar</button>
+                <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Creando..." : "Crear cuenta"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
